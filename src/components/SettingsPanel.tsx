@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import type { LauncherSettings } from '../types/launcher';
 
-type SettingsView = 'settings' | 'launchSettings' | 'launcherSupport' | 'clientSupport';
+type SettingsView = 'settings' | 'launchSettings' | 'environment' | 'launcherSupport' | 'clientSupport';
 
 interface SettingsPanelProps {
   open: boolean;
@@ -52,6 +52,7 @@ function SettingsPanel({
   const [gameDir, setGameDir] = useState(settings.customGameDir ?? '');
   const [executableName, setExecutableName] = useState(settings.executableName);
   const [closeOnLaunch, setCloseOnLaunch] = useState(settings.closeOnLaunch);
+  const [environmentVariables, setEnvironmentVariables] = useState(settings.environmentVariables);
   const [view, setView] = useState<SettingsView>('settings');
 
   useEffect(() => {
@@ -59,8 +60,9 @@ function SettingsPanel({
     setGameDir(settings.customGameDir ?? '');
     setExecutableName(settings.executableName);
     setCloseOnLaunch(settings.closeOnLaunch);
+    setEnvironmentVariables(settings.environmentVariables);
     setView('settings');
-  }, [open, settings.customGameDir, settings.executableName, settings.closeOnLaunch]);
+  }, [open, settings.customGameDir, settings.executableName, settings.closeOnLaunch, settings.environmentVariables]);
 
   if (!open) return null;
 
@@ -77,6 +79,7 @@ function SettingsPanel({
       customGameDir: gameDir.trim() || null,
       executableName: executableName.trim() || settings.executableName,
       closeOnLaunch,
+      environmentVariables,
     });
 
   const handleSelectGameDir = async () => {
@@ -139,6 +142,15 @@ function SettingsPanel({
                 </button>
               </div>
             </section>
+          ) : view === 'environment' ? (
+            <section className="settings-section">
+              <p className="helper-title">game environment</p>
+              <label htmlFor="gameEnvironment">One NAME=value per line</label>
+              <textarea id="gameEnvironment" className="environment-input" value={environmentVariables}
+                onChange={(e) => setEnvironmentVariables(e.currentTarget.value)}
+                placeholder={'__NV_PRIME_RENDER_OFFLOAD=1\n__GLX_VENDOR_LIBRARY_NAME=nvidia'} />
+              <div className="hint">Values are saved as plain text. LD_PRELOAD is reserved for the client.</div>
+            </section>
           ) : view === 'launchSettings' ? (
             <section className="settings-section">
               <p className="helper-title">launch settings</p>
@@ -168,6 +180,9 @@ function SettingsPanel({
                   <span className="btn-label">Browse</span>
                 </button>
               </div>
+              <button type="button" className="action-btn" onClick={() => setView('environment')}>
+                <span className="btn-label">Game environment variables</span>
+              </button>
               <div className="settings-row">
                 <button
                   type="button"
@@ -306,7 +321,7 @@ function SettingsPanel({
         </div>
 
         <div className="settings-actions">
-          {view === 'launchSettings' ? (
+          {view === 'launchSettings' || view === 'environment' ? (
             <button className="action-btn settings-save-btn" onClick={handleSave} disabled={saving}>
               <span className="btn-label">{saving ? 'Saving...' : 'Save'}</span>
             </button>

@@ -156,6 +156,7 @@ function App() {
     executableName: defaultExecutableName,
     customGameDir: null,
     closeOnLaunch: false,
+    environmentVariables: '',
   });
   const [detection, setDetection] = useState<DetectionResult | null>(null);
   const [releaseVersion, setReleaseVersion] = useState('Unknown');
@@ -317,7 +318,7 @@ function App() {
       if (isWin) appendLog('Starting game suspended...');
       else if (isLinux) appendLog('Starting game with LD_PRELOAD...');
 
-      await launchGame(gameDir, settings.executableName, injectionLibraryPath);
+      await launchGame(gameDir, settings.executableName, injectionLibraryPath, settings.environmentVariables);
 
       if (isWin) {
         appendLog('Injection complete.');

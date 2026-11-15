@@ -48,6 +48,8 @@ pub struct LaunchGameArgs {
     pub game_dir: String,
     pub executable_name: String,
     pub inject_library_path: Option<String>,
+    #[serde(default)]
+    pub environment_variables: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -395,10 +397,13 @@ pub fn launch_game(args: LaunchGameArgs) -> Result<(), String> {
     let inject_library_path =
         validate_injection_library_path(args.inject_library_path.as_deref())?.map(str::to_owned);
 
+    let environment = parse_game_environment(&args.environment_variables)?;
+
     launch_game_for_platform(
         &executable_path,
         &working_dir,
         inject_library_path.as_deref(),
+        &environment,
     )
 }
 
@@ -788,17 +793,42 @@ fn ensure_supported_platform() -> Result<(), String> {
     }
 }
 
+fn parse_game_environment(input: &str) -> Result<Vec<(String, String)>, String> {
+    let mut variables = Vec::new();
+    for (index, line) in input.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let (name, value) = line
+            .split_once('=')
+            .ok_or_else(|| format!("environment line {} must be NAME=value", index + 1))?;
+        let name = name.trim();
+        if name.is_empty() || name.contains('\0') || value.contains('\0') || name.contains('=') {
+            return Err(format!(
+                "invalid environment variable on line {}",
+                index + 1
+            ));
+        }
+        if name.eq_ignore_ascii_case("LD_PRELOAD") {
+            return Err("LD_PRELOAD is reserved for client injection".into());
+        }
+        variables.push((name.to_owned(), value.to_owned()));
+    }
+    Ok(variables)
+}
+
 #[cfg(target_os = "windows")]
 fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     inject_library_path: Option<&str>,
+    environment: &[(String, String)],
 ) -> Result<(), String> {
     if let Some(inject_library_path) = inject_library_path {
-        return launch_game_windows(executable_path, game_dir, inject_library_path);
+        return launch_game_windows(executable_path, game_dir, inject_library_path, environment);
     }
 
-    launch_game_process(executable_path, game_dir, None)
+    launch_game_process(executable_path, game_dir, None, environment)
 }
 
 #[cfg(target_os = "linux")]
@@ -806,8 +836,9 @@ fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     inject_library_path: Option<&str>,
+    environment: &[(String, String)],
 ) -> Result<(), String> {
-    launch_game_process(executable_path, game_dir, inject_library_path)
+    launch_game_process(executable_path, game_dir, inject_library_path, environment)
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
@@ -815,17 +846,20 @@ fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     _inject_library_path: Option<&str>,
+    environment: &[(String, String)],
 ) -> Result<(), String> {
-    launch_game_process(executable_path, game_dir, None)
+    launch_game_process(executable_path, game_dir, None, environment)
 }
 
 fn launch_game_process(
     executable_path: &Path,
     game_dir: &Path,
     preload_library_path: Option<&str>,
+    environment: &[(String, String)],
 ) -> Result<(), String> {
     let mut game_process = Command::new(executable_path);
     game_process.current_dir(game_dir);
+    game_process.envs(environment.iter().map(|(name, value)| (name, value)));
     #[cfg(not(target_os = "linux"))]
     let _ = preload_library_path;
     #[cfg(target_os = "linux")]
@@ -840,21 +874,39 @@ fn launch_game_process(
 }
 
 #[cfg(target_os = "windows")]
-fn launch_game_windows(exe: &Path, game_dir: &Path, lib: &str) -> Result<(), String> {
-    use std::{
-        mem::zeroed,
-        ptr::{null, null_mut},
-    };
+fn launch_game_windows(
+    exe: &Path,
+    game_dir: &Path,
+    lib: &str,
+    environment: &[(String, String)],
+) -> Result<(), String> {
+    use std::{mem::zeroed, ptr::null_mut};
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::Threading::{
-            CreateProcessW, ResumeThread, TerminateProcess, CREATE_SUSPENDED, PROCESS_INFORMATION,
-            STARTUPINFOW,
+            CreateProcessW, ResumeThread, TerminateProcess, CREATE_SUSPENDED,
+            CREATE_UNICODE_ENVIRONMENT, PROCESS_INFORMATION, STARTUPINFOW,
         },
     };
 
     let exe_w = to_wide(exe.as_os_str().to_string_lossy().as_ref());
     let dir_w = to_wide(game_dir.as_os_str().to_string_lossy().as_ref());
+    use std::os::windows::ffi::OsStrExt;
+    let mut inherited: Vec<(std::ffi::OsString, std::ffi::OsString)> =
+        std::env::vars_os().collect();
+    for (name, value) in environment {
+        inherited.retain(|(key, _)| !key.to_string_lossy().eq_ignore_ascii_case(name));
+        inherited.push((name.into(), value.into()));
+    }
+    inherited.sort_by_key(|(key, _)| key.to_string_lossy().to_uppercase());
+    let mut environment_block: Vec<u16> = Vec::new();
+    for (key, value) in inherited {
+        environment_block.extend(key.encode_wide());
+        environment_block.push('=' as u16);
+        environment_block.extend(value.encode_wide());
+        environment_block.push(0);
+    }
+    environment_block.push(0);
     let mut si: STARTUPINFOW = unsafe { zeroed() };
     si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
     let mut pi: PROCESS_INFORMATION = unsafe { zeroed() };
@@ -866,8 +918,8 @@ fn launch_game_windows(exe: &Path, game_dir: &Path, lib: &str) -> Result<(), Str
             null_mut(),
             null_mut(),
             0,
-            CREATE_SUSPENDED,
-            null(),
+            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+            environment_block.as_ptr().cast(),
             dir_w.as_ptr(),
             &si,
             &mut pi,
@@ -936,6 +988,21 @@ mod tests {
     };
 
     #[test]
+    fn game_environment_parses_values_and_rejects_invalid_lines() {
+        assert_eq!(
+            parse_game_environment("A=1\nB=a=b\nEMPTY=\n").unwrap(),
+            vec![
+                ("A".into(), "1".into()),
+                ("B".into(), "a=b".into()),
+                ("EMPTY".into(), "".into())
+            ]
+        );
+        assert!(parse_game_environment("missing separator").is_err());
+        assert!(parse_game_environment("=value").is_err());
+        assert!(parse_game_environment("LD_PRELOAD=other.so").is_err());
+    }
+
+    #[test]
     fn repo_validation_rules_are_enforced() {
         assert!(normalize_repo("owner/repo").is_ok());
         assert!(normalize_repo("owner/repo-extra").is_ok());
@@ -959,6 +1026,7 @@ mod tests {
             game_dir: "/steam/Sub Rosa".into(),
             executable_name: executable_path.to_string_lossy().into_owned(),
             inject_library_path: None,
+            environment_variables: String::new(),
         };
 
         assert_eq!(resolve_executable_path(&args), executable_path);

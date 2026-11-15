@@ -4,6 +4,7 @@ export interface LauncherSettings {
   executableName: string;
   customGameDir: string | null;
   closeOnLaunch: boolean;
+  environmentVariables: string;
 }
 
 export interface LibraryDownloadRequest {

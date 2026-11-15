@@ -35,3 +35,16 @@ Launcher release requirements:
 - Frontend build: `npm run build`
 - Rust checks: `cargo check --manifest-path src-tauri/Cargo.toml`
 - Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`
+
+### Game environment variables
+
+Open Settings → Launch settings → Game environment variables. Enter one `NAME=value` per line and save. The values apply to the game process and override inherited values. They are stored as plain text in launcher settings. `LD_PRELOAD` is reserved for SRC injection.
+
+For NVIDIA PRIME render offload on Linux, a common configuration is:
+
+```text
+__NV_PRIME_RENDER_OFFLOAD=1
+__GLX_VENDOR_LIBRARY_NAME=nvidia
+```
+
+The launcher does not execute shell commands or expand variables in these values.
