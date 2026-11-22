@@ -395,6 +395,7 @@ pub fn launch_game(args: LaunchGameArgs) -> Result<(), String> {
     let inject_library_path =
         validate_injection_library_path(args.inject_library_path.as_deref())?.map(str::to_owned);
 
+    crate::discord::export_launcher_path();
     launch_game_for_platform(
         &executable_path,
         &working_dir,

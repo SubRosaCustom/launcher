@@ -8,6 +8,14 @@ fn scheme() -> String {
     format!("discord-{APPLICATION_ID}")
 }
 
+/// Lets the game register this launcher as the Discord launch command; the game inherits the variable.
+pub(crate) fn export_launcher_path() {
+    match std::env::current_exe() {
+        Ok(exe) => std::env::set_var("SRC_LAUNCHER_PATH", exe),
+        Err(error) => eprintln!("launcher path not exported: {error}"),
+    }
+}
+
 pub(crate) fn launch_requested() -> bool {
     launch_requested_in(std::env::args())
 }
