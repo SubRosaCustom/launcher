@@ -1,3 +1,4 @@
+use crate::game_session::GameProcess;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -361,6 +362,25 @@ pub async fn download_injection_library(
         support::repo_cache_dir(&app, &repo)?.join(support::sanitize_path_part(&release.tag_name));
     std::fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("io_error: cannot create release cache dir: {e}"))?;
+    // Older client releases carry their SDK internally. New releases publish
+    // the SDK as a separate asset in the same versioned cache directory.
+    if let Some(asset) = release
+        .assets
+        .iter()
+        .find(|asset| asset.name == platform_discord_sdk_name())
+    {
+        let sdk_path = cache_dir.join(&asset.name);
+        if !sdk_path.is_file() {
+            download_file_with_retry(
+                &client,
+                &asset.browser_download_url,
+                &sdk_path,
+                LIBRARY_MAX_BYTES,
+                |_, _, _| {},
+            )
+            .await?;
+        }
+    }
     let cached_artifact_path = cache_dir.join(library_name);
     if cached_artifact_path.exists() {
         return Ok(cached_artifact_path.to_string_lossy().into_owned());
@@ -387,7 +407,7 @@ pub async fn download_injection_library(
 }
 
 #[tauri::command]
-pub fn launch_game(args: LaunchGameArgs) -> Result<(), String> {
+pub fn launch_game(app: tauri::AppHandle, args: LaunchGameArgs) -> Result<(), String> {
     ensure_supported_platform()?;
     let executable_path = resolve_executable_path(&args);
     ensure_executable_exists(&executable_path)?;
@@ -396,11 +416,13 @@ pub fn launch_game(args: LaunchGameArgs) -> Result<(), String> {
         validate_injection_library_path(args.inject_library_path.as_deref())?.map(str::to_owned);
 
     crate::discord::export_launcher_path();
-    launch_game_for_platform(
-        &executable_path,
-        &working_dir,
-        inject_library_path.as_deref(),
-    )
+    crate::game_session::start(app, || {
+        launch_game_for_platform(
+            &executable_path,
+            &working_dir,
+            inject_library_path.as_deref(),
+        )
+    })
 }
 
 fn resolve_executable_path(args: &LaunchGameArgs) -> PathBuf {
@@ -600,6 +622,14 @@ fn platform_library_name() -> &'static str {
     }
 }
 
+fn platform_discord_sdk_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "discord_partner_sdk.dll"
+    } else {
+        "libdiscord_partner_sdk.so"
+    }
+}
+
 fn github_latest_release_api_url(repo: &str) -> String {
     format!("https://api.github.com/repos/{repo}/releases/latest")
 }
@@ -794,7 +824,7 @@ fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     inject_library_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<GameProcess, String> {
     if let Some(inject_library_path) = inject_library_path {
         return launch_game_windows(executable_path, game_dir, inject_library_path);
     }
@@ -807,7 +837,7 @@ fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     inject_library_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<GameProcess, String> {
     launch_game_process(executable_path, game_dir, inject_library_path)
 }
 
@@ -816,7 +846,7 @@ fn launch_game_for_platform(
     executable_path: &Path,
     game_dir: &Path,
     _inject_library_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<GameProcess, String> {
     launch_game_process(executable_path, game_dir, None)
 }
 
@@ -824,7 +854,7 @@ fn launch_game_process(
     executable_path: &Path,
     game_dir: &Path,
     preload_library_path: Option<&str>,
-) -> Result<(), String> {
+) -> Result<GameProcess, String> {
     let mut game_process = Command::new(executable_path);
     game_process.current_dir(game_dir);
     #[cfg(not(target_os = "linux"))]
@@ -836,12 +866,12 @@ fn launch_game_process(
 
     game_process
         .spawn()
-        .map_err(|e| format!("failed to launch game process: {e}"))?;
-    Ok(())
+        .map(GameProcess::Child)
+        .map_err(|e| format!("failed to launch game process: {e}"))
 }
 
 #[cfg(target_os = "windows")]
-fn launch_game_windows(exe: &Path, game_dir: &Path, lib: &str) -> Result<(), String> {
+fn launch_game_windows(exe: &Path, game_dir: &Path, lib: &str) -> Result<GameProcess, String> {
     use std::{
         mem::zeroed,
         ptr::{null, null_mut},
@@ -903,11 +933,13 @@ fn launch_game_windows(exe: &Path, game_dir: &Path, lib: &str) -> Result<(), Str
         ));
     }
 
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
     unsafe {
         CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
+        Ok(GameProcess::Windows(OwnedHandle::from_raw_handle(
+            pi.hProcess,
+        )))
     }
-    Ok(())
 }
 
 #[cfg(target_os = "windows")]

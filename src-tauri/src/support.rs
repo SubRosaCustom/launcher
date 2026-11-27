@@ -319,7 +319,7 @@ fn ensure_client_config_dir() -> Result<PathBuf, String> {
     Ok(client_dir)
 }
 
-fn ensure_client_crashlog_dir() -> Result<PathBuf, String> {
+pub(crate) fn ensure_client_crashlog_dir() -> Result<PathBuf, String> {
     let crashlog_dir = ensure_client_config_dir()?.join(CLIENT_CRASHLOG_DIR_NAME);
     fs::create_dir_all(&crashlog_dir)
         .map_err(|e| format!("io_error: cannot create client crashlog dir: {e}"))?;
@@ -483,7 +483,7 @@ pub fn sanitize_path_part(value: &str) -> String {
         .collect()
 }
 
-fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
+pub(crate) fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let mut command = Command::new("explorer");
     #[cfg(target_os = "macos")]

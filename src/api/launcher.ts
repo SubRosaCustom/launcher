@@ -8,6 +8,30 @@ import type {
   ReleaseVersion,
 } from '../types/launcher';
 
+export function gameSessionRunning() {
+  return invoke<boolean>('game_session_running');
+}
+
+export function hideLauncherForGame() {
+  return invoke<void>('hide_launcher_for_game');
+}
+
+export function crashReportMode() {
+  return invoke<boolean>('crash_report_mode');
+}
+
+export function copyCrashReport() {
+  return invoke<void>('copy_crash_report');
+}
+
+export function exportCrashBundle() {
+  return invoke<string>('export_crash_bundle');
+}
+
+export function openCrashReportFolder() {
+  return invoke<void>('open_crash_report_folder');
+}
+
 export function discordLaunchRequested() {
   return invoke<boolean>('discord_launch_requested');
 }

@@ -177,7 +177,7 @@ function SettingsPanel({
                   <span className="toggle-box">
                     <span className="toggle-fill" />
                   </span>
-                  <span>Close after success</span>
+                  <span>Hide to tray after launch</span>
                 </button>
               </div>
             </section>

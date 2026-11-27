@@ -10,6 +10,10 @@ fn scheme() -> String {
 
 /// Lets the game register this launcher as the Discord launch command; the game inherits the variable.
 pub(crate) fn export_launcher_path() {
+    #[cfg(target_os = "linux")]
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        std::env::set_var("SRC_LAUNCHER_APPIMAGE", appimage);
+    }
     match std::env::current_exe() {
         Ok(exe) => std::env::set_var("SRC_LAUNCHER_PATH", exe),
         Err(error) => eprintln!("launcher path not exported: {error}"),
@@ -122,7 +126,10 @@ pub(crate) fn register_launch_handler() -> Result<(), String> {
     let entries: [(String, Vec<&str>); 3] = [
         (key.clone(), vec!["/ve", "/d", "URL:Sub Rosa: Custom"]),
         (key.clone(), vec!["/v", "URL Protocol", "/d", ""]),
-        (format!("{key}\\shell\\open\\command"), vec!["/ve", "/d", &command]),
+        (
+            format!("{key}\\shell\\open\\command"),
+            vec!["/ve", "/d", &command],
+        ),
     ];
     for (path, values) in &entries {
         let status = Command::new("reg")
@@ -159,7 +166,11 @@ pub(crate) fn register_launch_handler() -> Result<(), String> {
     }
     std::fs::write(&path, entry).map_err(|e| format!("write {}: {e}", path.display()))?;
     let status = Command::new("xdg-mime")
-        .args(["default", &file_name, &format!("x-scheme-handler/{}", scheme())])
+        .args([
+            "default",
+            &file_name,
+            &format!("x-scheme-handler/{}", scheme()),
+        ])
         .status()
         .map_err(|e| format!("xdg-mime: {e}"))?;
     if !status.success() {

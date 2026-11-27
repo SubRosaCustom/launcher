@@ -794,3 +794,29 @@ button {
     min-width: 0;
   }
 }
+
+.crash-report {
+  max-width: 330px;
+  gap: 10px;
+  text-align: center;
+}
+
+.crash-report .logo {
+  max-width: 180px;
+}
+
+.crash-report h1 {
+  font-size: 1.13rem;
+  font-weight: normal;
+}
+
+.crash-report p {
+  color: var(--muted);
+  font-size: 0.81rem;
+  line-height: 1.4;
+}
+
+.crash-report-status {
+  min-height: 2.8em;
+  overflow-wrap: anywhere;
+}

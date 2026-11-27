@@ -18,6 +18,8 @@ import {
   discordLaunchRequested,
   downloadInjectionLibrary,
   forceRedownload,
+  gameSessionRunning,
+  hideLauncherForGame,
   getReleaseHistory,
   getLauncherUpdateState,
   installLauncherUpdate,
@@ -294,12 +296,20 @@ function App() {
 
   useEffect(() => {
     if (phase !== 'running') return;
-
-    const timeoutId = setTimeout(() => {
-      setPhase((current) => (current === 'running' ? 'idle' : current));
-    }, 5000);
-
-    return () => clearTimeout(timeoutId);
+    let active = true;
+    const refresh = async () => {
+      if (!(await gameSessionRunning()) && active) {
+        setPhase((current) => (current === 'running' ? 'idle' : current));
+      }
+    };
+    const onExit = listen('game-exited', () => {
+      if (active) setPhase((current) => (current === 'running' ? 'idle' : current));
+    });
+    void onExit.then(refresh).catch((error) => console.error(error));
+    return () => {
+      active = false;
+      void onExit.then((unlisten) => unlisten(), () => {});
+    };
   }, [phase]);
 
   const handleLaunch = async () => {
@@ -330,7 +340,7 @@ function App() {
       appendLog(`Process started: ${settings.executableName}`);
       setPhase('running');
       if (settings.closeOnLaunch) {
-        await getCurrentWindow().close();
+        void hideLauncherForGame().catch((error) => appendLog(`Could not hide the launcher: ${error}`));
       }
     } catch (e) {
       const message = String(e);

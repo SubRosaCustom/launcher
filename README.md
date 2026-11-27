@@ -29,6 +29,34 @@ Launcher release requirements:
 - provide `TAURI_SIGNING_PRIVATE_KEY` during release builds
 - provide `SRC_LAUNCHER_UPDATER_PUBKEY` during launcher builds
 
+## Crash monitoring
+
+While a game started from SRC Launcher is running, the tray menu shows
+**Crash monitoring active**. Closing the launcher window offers to hide it
+and keep monitoring, or quit the launcher. **Hide to tray after launch**
+can hide the window automatically. Open the launcher again from the tray
+or its shortcut.
+
+The launcher waits for the game process it started. If the game exits with an
+error, it opens the newest report the client wrote to its crashlogs folder
+during that session. If the client wrote none, the launcher saves the process
+exit status in its local crashlogs folder and shows that report instead. A
+hidden launcher exits after the game ends and any crash report window closes.
+
+The client writes its own text report and minidump (`crash_*.txt` and
+`crash_*.dmp`) from inside the crashing process. The launcher runs no collector
+and contains no native crash code. "Save as zip" bundles one session's files
+(report, minidump, recovery record) into a `.zip` beside them. A minidump holds
+process memory, so share the zip only with people you trust. Linux needs a
+desktop tray host for the tray icon.
+
+Client releases that use Discord Social SDK must publish
+`discord_partner_sdk.dll` on Windows and `libdiscord_partner_sdk.so` on
+Linux alongside the client binaries and the SDK notices. The launcher
+downloads the matching library into the versioned client cache. The client
+checks its SHA-256 before loading it. Older releases remain downloadable
+without a separate SDK asset.
+
 ## Development
 
 - Install deps: `npm ci`
