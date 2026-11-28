@@ -48,7 +48,7 @@ pub fn show(app: &AppHandle, path: PathBuf) -> tauri::Result<()> {
     }
     WebviewWindowBuilder::new(app, "crash-report", WebviewUrl::default())
         .title("Sub Rosa: Custom Crash Report")
-        .inner_size(400.0, 360.0)
+        .inner_size(400.0, 460.0)
         .resizable(false)
         .center()
         .build()?;

@@ -802,7 +802,12 @@ button {
 }
 
 .crash-report .logo {
-  max-width: 180px;
+  max-width: 150px;
+}
+
+.crash-report .action-btn {
+  width: 240px;
+  height: 40px;
 }
 
 .crash-report h1 {
@@ -817,6 +822,6 @@ button {
 }
 
 .crash-report-status {
-  min-height: 2.8em;
+  min-height: 1.4em;
   overflow-wrap: anywhere;
 }
