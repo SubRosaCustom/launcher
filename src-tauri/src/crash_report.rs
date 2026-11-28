@@ -37,7 +37,23 @@ pub fn latest_report_since(folder: &Path, since: SystemTime) -> Option<PathBuf> 
         .map(|(_, path)| path)
 }
 
-pub fn show(app: &AppHandle, path: PathBuf) -> tauri::Result<()> {
+/// Opens the crash window from a thread that is not the main thread. On Windows, building a
+/// WebView2 window on the main thread deadlocks and leaves a blank page; the main thread must
+/// stay free to create the webview.
+pub fn show_in_background(app: &AppHandle, path: PathBuf) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if let Err(error) = show(&handle, path) {
+            eprintln!("Could not open the crash report: {error}");
+        }
+    });
+}
+
+static WINDOW_CREATION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn show(app: &AppHandle, path: PathBuf) -> tauri::Result<()> {
+    // One window per process, even when the exit watcher and a forwarded request arrive together.
+    let _creating = WINDOW_CREATION.lock().unwrap();
     let report = app.state::<Report>();
     let mut current = report.0.lock().unwrap();
     *current = Some(path);
@@ -62,12 +78,7 @@ pub fn show_exit_report(
     status: std::io::Result<std::process::ExitStatus>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(report) = latest_report_since(&folder, since) {
-        let handle = app.clone();
-        app.run_on_main_thread(move || {
-            if let Err(error) = show(&handle, report) {
-                eprintln!("Could not open the crash report: {error}");
-            }
-        })?;
+        show_in_background(app, report);
         return Ok(());
     }
     let folder = app.path().app_local_data_dir()?.join("crashlogs");
@@ -95,12 +106,7 @@ pub fn show_exit_report(
         "\nEnd of unexpected termination report. Native crash capture may be unavailable."
     )?;
     file.sync_all()?;
-    let handle = app.clone();
-    app.run_on_main_thread(move || {
-        if let Err(error) = show(&handle, path) {
-            eprintln!("Could not open the game exit report: {error}");
-        }
-    })?;
+    show_in_background(app, path);
     Ok(())
 }
 

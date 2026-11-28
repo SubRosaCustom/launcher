@@ -38,14 +38,7 @@ pub fn run() {
             if let Some(path) =
                 crash_report::path_from_args(args.iter().skip(1).map(std::ffi::OsString::from))
             {
-                let handle = app.clone();
-                if let Err(error) = app.run_on_main_thread(move || {
-                    if let Err(error) = crash_report::show(&handle, path) {
-                        eprintln!("Could not open crash report: {error}");
-                    }
-                }) {
-                    eprintln!("Could not schedule crash report: {error}");
-                }
+                crash_report::show_in_background(app, path);
                 return;
             }
             if !discord::launch_requested_in(args) {
@@ -63,10 +56,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             if let Some(path) = report_path {
-                if let Err(error) = crash_report::show(app.handle(), path) {
-                    game_session::show_launcher(app.handle());
-                    eprintln!("Could not open crash report: {error}");
-                }
+                crash_report::show_in_background(app.handle(), path);
             }
             if let Some(pubkey) = launcher_updater_pubkey() {
                 #[cfg(desktop)]
