@@ -165,6 +165,7 @@ function App() {
   });
   const [detection, setDetection] = useState<DetectionResult | null>(null);
   const [releaseVersion, setReleaseVersion] = useState('Unknown');
+  const [launchedClientTag, setLaunchedClientTag] = useState<string | null>(null);
   const [clientReleaseHistory, setClientReleaseHistory] = useState<ReleaseDetails[]>([]);
   const [launcherReleaseHistory, setLauncherReleaseHistory] = useState<ReleaseDetails[]>([]);
   const [launcherUpdate, setLauncherUpdate] = useState<LauncherUpdateState>({
@@ -329,13 +330,15 @@ function App() {
     try {
       setPhase('downloading');
       appendLog(`Pulling library from GitHub releases: ${configuredLibraryRequest.repo}`);
-      const injectionLibraryPath = await downloadInjectionLibrary(configuredLibraryRequest);
-      appendLog(`Library cached: ${injectionLibraryPath}`);
+      const client = await downloadInjectionLibrary(configuredLibraryRequest);
+      setReleaseVersion(client.tagName);
+      appendLog(`Client ${client.tagName} cached: ${client.libraryPath}`);
       setPhase('launching');
       if (isWin) appendLog('Starting game suspended...');
       else if (isLinux) appendLog('Starting game with LD_PRELOAD...');
 
-      await launchGame(gameDir, settings.executableName, injectionLibraryPath, settings.environmentVariables);
+      await launchGame(gameDir, settings.executableName, client.libraryPath, settings.environmentVariables);
+      setLaunchedClientTag(client.tagName);
 
       if (isWin) {
         appendLog('Injection complete.');
@@ -583,7 +586,9 @@ function App() {
             title="Click to see changelogs"
             type="button"
           >
-            client: {releaseVersion}
+            {phase === 'running' && launchedClientTag
+              ? `launched client: ${launchedClientTag}`
+              : `selected client: ${releaseVersion}`}
           </button>
         </div>
         <button

@@ -338,11 +338,18 @@ pub async fn get_release_history(args: RepoArgs) -> Result<Vec<ReleaseDetails>, 
         .collect()
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedClientRelease {
+    pub library_path: String,
+    pub tag_name: String,
+}
+
 #[tauri::command]
 pub async fn download_injection_library(
     app: AppHandle,
     args: DownloadLibraryArgs,
-) -> Result<String, String> {
+) -> Result<CachedClientRelease, String> {
     ensure_supported_platform()?;
 
     let _guard = download_lock().lock().await;
@@ -390,8 +397,12 @@ pub async fn download_injection_library(
         }
     }
     let cached_artifact_path = cache_dir.join(library_name);
+    let cached_release = CachedClientRelease {
+        library_path: cached_artifact_path.to_string_lossy().into_owned(),
+        tag_name: release.tag_name,
+    };
     if cached_artifact_path.exists() {
-        return Ok(cached_artifact_path.to_string_lossy().into_owned());
+        return Ok(cached_release);
     }
 
     download_file_with_retry(
@@ -411,7 +422,7 @@ pub async fn download_injection_library(
     )
     .await?;
 
-    Ok(cached_artifact_path.to_string_lossy().into_owned())
+    Ok(cached_release)
 }
 
 #[tauri::command]

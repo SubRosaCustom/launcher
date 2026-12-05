@@ -117,7 +117,7 @@ export function getReleaseHistory(repo: string) {
 }
 
 export function downloadInjectionLibrary(request: LibraryDownloadRequest) {
-  return invoke<string>('download_injection_library', {
+  return invoke<{ libraryPath: string; tagName: string }>('download_injection_library', {
     args: request,
   });
 }
