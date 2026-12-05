@@ -159,6 +159,7 @@ function App() {
     executableName: defaultExecutableName,
     customGameDir: null,
     closeOnLaunch: false,
+    includeClientPrereleases: false,
   });
   const [detection, setDetection] = useState<DetectionResult | null>(null);
   const [releaseVersion, setReleaseVersion] = useState('Unknown');
@@ -344,9 +345,7 @@ function App() {
       }
     } catch (e) {
       const message = String(e);
-      if (message.includes('release_asset_missing:')) {
-        appendLog(`Launch failed: client release asset missing in latest release from ${configuredLibraryRequest.repo}.`);
-      } else if (message.includes('download_http_status: 404')) {
+      if (message.includes('download_http_status: 404')) {
         appendLog(`Launch failed: client release download returned 404 from ${configuredLibraryRequest.repo}.`);
       } else {
         appendLog(`Launch failed: ${message}`);

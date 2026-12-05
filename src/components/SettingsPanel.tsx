@@ -52,6 +52,7 @@ function SettingsPanel({
   const [gameDir, setGameDir] = useState(settings.customGameDir ?? '');
   const [executableName, setExecutableName] = useState(settings.executableName);
   const [closeOnLaunch, setCloseOnLaunch] = useState(settings.closeOnLaunch);
+  const [includeClientPrereleases, setIncludeClientPrereleases] = useState(settings.includeClientPrereleases);
   const [view, setView] = useState<SettingsView>('settings');
 
   useEffect(() => {
@@ -59,8 +60,9 @@ function SettingsPanel({
     setGameDir(settings.customGameDir ?? '');
     setExecutableName(settings.executableName);
     setCloseOnLaunch(settings.closeOnLaunch);
+    setIncludeClientPrereleases(settings.includeClientPrereleases);
     setView('settings');
-  }, [open, settings.customGameDir, settings.executableName, settings.closeOnLaunch]);
+  }, [open, settings.customGameDir, settings.executableName, settings.closeOnLaunch, settings.includeClientPrereleases]);
 
   if (!open) return null;
 
@@ -77,6 +79,7 @@ function SettingsPanel({
       customGameDir: gameDir.trim() || null,
       executableName: executableName.trim() || settings.executableName,
       closeOnLaunch,
+      includeClientPrereleases,
     });
 
   const handleSelectGameDir = async () => {
@@ -178,6 +181,17 @@ function SettingsPanel({
                     <span className="toggle-fill" />
                   </span>
                   <span>Hide to tray after launch</span>
+                </button>
+                <button
+                  type="button"
+                  className={`toggle-btn ${includeClientPrereleases ? 'is-on' : ''}`}
+                  aria-pressed={includeClientPrereleases}
+                  onClick={() => setIncludeClientPrereleases((value) => !value)}
+                >
+                  <span className="toggle-box" aria-hidden="true">
+                    <span className="toggle-fill" />
+                  </span>
+                  <span>Include client prereleases</span>
                 </button>
               </div>
             </section>

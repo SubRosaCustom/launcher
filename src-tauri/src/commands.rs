@@ -72,6 +72,7 @@ pub struct RepoDiagnosticsArgs {
 
 #[derive(Debug, Deserialize)]
 struct GitHubRelease {
+    draft: bool,
     tag_name: String,
     name: String,
     published_at: Option<String>,
@@ -348,14 +349,26 @@ pub async fn download_injection_library(
     let client = build_http_client()?;
 
     let library_name = platform_library_name();
-    let release = fetch_github_latest_release(&client, &repo).await?;
+    let release = if settings::load_settings(&app)?.include_client_prereleases {
+        fetch_github_release_history(&client, &repo)
+            .await?
+            .into_iter()
+            .filter(|release| !release.draft && release.published_at.is_some())
+            .max_by(|left, right| left.published_at.cmp(&right.published_at))
+            .ok_or_else(|| "release_tag_not_found".to_string())?
+    } else {
+        fetch_github_latest_release(&client, &repo).await?
+    };
     let artifact_url = release
         .assets
         .iter()
         .find(|asset| asset.name == library_name)
         .map(|asset| asset.browser_download_url.clone())
         .ok_or_else(|| {
-            format!("release_asset_missing: repo={repo} release=latest asset={library_name}")
+            format!(
+                "release_asset_missing: repo={repo} release={} asset={library_name}",
+                release.tag_name
+            )
         })?;
 
     let cache_dir =

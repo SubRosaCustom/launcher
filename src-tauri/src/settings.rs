@@ -13,6 +13,8 @@ pub struct LauncherSettings {
     pub custom_game_dir: Option<String>,
     #[serde(default)]
     pub close_on_launch: bool,
+    #[serde(default)]
+    pub include_client_prereleases: bool,
 }
 
 impl Default for LauncherSettings {
@@ -21,6 +23,7 @@ impl Default for LauncherSettings {
             executable_name: default_executable_name().to_string(),
             custom_game_dir: None,
             close_on_launch: false,
+            include_client_prereleases: false,
         }
     }
 }
