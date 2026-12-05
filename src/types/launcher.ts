@@ -5,6 +5,7 @@ export interface LauncherSettings {
   customGameDir: string | null;
   closeOnLaunch: boolean;
   includeClientPrereleases: boolean;
+  environmentVariables: string;
 }
 
 export interface LibraryDownloadRequest {

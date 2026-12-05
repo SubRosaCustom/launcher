@@ -122,8 +122,8 @@ export function downloadInjectionLibrary(request: LibraryDownloadRequest) {
   });
 }
 
-export function launchGame(gameDir: string, executableName: string, injectLibraryPath: string) {
+export function launchGame(gameDir: string, executableName: string, injectLibraryPath: string, environmentVariables: string) {
   return invoke<void>('launch_game', {
-    args: { gameDir, executableName, injectLibraryPath },
+    args: { gameDir, executableName, injectLibraryPath, environmentVariables },
   });
 }

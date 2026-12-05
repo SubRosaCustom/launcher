@@ -15,6 +15,8 @@ pub struct LauncherSettings {
     pub close_on_launch: bool,
     #[serde(default)]
     pub include_client_prereleases: bool,
+    #[serde(default)]
+    pub environment_variables: String,
 }
 
 impl Default for LauncherSettings {
@@ -24,6 +26,7 @@ impl Default for LauncherSettings {
             custom_game_dir: None,
             close_on_launch: false,
             include_client_prereleases: false,
+            environment_variables: String::new(),
         }
     }
 }
@@ -57,7 +60,10 @@ pub fn load_settings(app: &AppHandle) -> Result<LauncherSettings, String> {
         fs::read_to_string(&path).map_err(|e| format!("cannot read settings: {e}"))?;
     let mut settings: LauncherSettings =
         serde_json::from_str(&settings_json).map_err(|e| format!("invalid settings: {e}"))?;
-    if matches!(settings.executable_name.as_str(), "subrosa.exe" | "subrosa.x64") {
+    if matches!(
+        settings.executable_name.as_str(),
+        "subrosa.exe" | "subrosa.x64"
+    ) {
         settings.executable_name = default_executable_name().to_string();
     }
     Ok(settings)

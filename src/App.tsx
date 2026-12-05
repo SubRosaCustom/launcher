@@ -21,6 +21,7 @@ import {
   gameSessionRunning,
   hideLauncherForGame,
   getReleaseHistory,
+  getReleaseVersion,
   getLauncherUpdateState,
   installLauncherUpdate,
   launchGame,
@@ -160,6 +161,7 @@ function App() {
     customGameDir: null,
     closeOnLaunch: false,
     includeClientPrereleases: false,
+    environmentVariables: '',
   });
   const [detection, setDetection] = useState<DetectionResult | null>(null);
   const [releaseVersion, setReleaseVersion] = useState('Unknown');
@@ -230,7 +232,7 @@ function App() {
 
     const initialize = async () => {
       try {
-        const [loadedSettings, detectedGame, clientHistory, launcherState, launcherHistory] =
+        const [loadedSettings, detectedGame, clientHistory, launcherState, launcherHistory, selectedClientRelease] =
           await Promise.all([
           loadSettings(),
           detectSubrosa(),
@@ -252,6 +254,10 @@ function App() {
             appendLog(`Launcher changelog lookup failed: ${String(error)}`);
             return [];
           }),
+          getReleaseVersion(configuredLibraryRequest.repo).catch((error) => {
+            appendLog(`Client version lookup failed: ${String(error)}`);
+            return null;
+          }),
         ]);
         if (cancelled) return;
 
@@ -260,7 +266,7 @@ function App() {
         setClientReleaseHistory(clientHistory);
         setLauncherReleaseHistory(launcherHistory);
         setLauncherUpdate(launcherState);
-        setReleaseVersion(clientHistory[0]?.value ?? 'Unknown');
+        setReleaseVersion(selectedClientRelease?.value ?? 'Unknown');
         appendLog(
           detectedGame.gameDir
             ? `Sub Rosa found: ${detectedGame.gameDir}`
@@ -329,7 +335,7 @@ function App() {
       if (isWin) appendLog('Starting game suspended...');
       else if (isLinux) appendLog('Starting game with LD_PRELOAD...');
 
-      await launchGame(gameDir, settings.executableName, injectionLibraryPath);
+      await launchGame(gameDir, settings.executableName, injectionLibraryPath, settings.environmentVariables);
 
       if (isWin) {
         appendLog('Injection complete.');
@@ -405,6 +411,15 @@ function App() {
       setSettings(nextSettings);
       appendLog(`Saved launch overrides: ${nextSettings.customGameDir || 'auto'} / ${nextSettings.executableName}`);
       setIsSettingsOpen(false);
+      if (nextSettings.includeClientPrereleases !== settings.includeClientPrereleases) {
+        setReleaseVersion('Unknown');
+        try {
+          const release = await getReleaseVersion(configuredLibraryRequest.repo);
+          setReleaseVersion(release.value);
+        } catch (error) {
+          appendLog(`Client version lookup failed: ${String(error)}`);
+        }
+      }
     } catch (e) {
       appendLog(`Save failed: ${String(e)}`);
     } finally {
