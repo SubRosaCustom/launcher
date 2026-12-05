@@ -96,8 +96,8 @@ export function getLauncherUpdateState() {
   return invoke<LauncherUpdateState>('get_launcher_update_state');
 }
 
-export function installLauncherUpdate() {
-  return invoke<void>('install_launcher_update');
+export function installLauncherUpdate(resumeDiscordJoin: boolean) {
+  return invoke<void>('install_launcher_update', { resumeDiscordJoin });
 }
 
 export function getReleaseVersion(repo: string) {

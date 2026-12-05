@@ -2,6 +2,10 @@
 //! and reports whether this process was started by it. Discord keeps the pending join and hands
 //! it to the injected client itself, so nothing from the URL is forwarded.
 
+use std::{fs, io, path::PathBuf, time::Duration};
+use tauri::{AppHandle, Manager};
+
+const UPDATE_JOIN_MAX_AGE: Duration = Duration::from_secs(15 * 60);
 const APPLICATION_ID: u64 = 1546246742461124649;
 
 fn scheme() -> String {
@@ -109,9 +113,50 @@ pub(crate) fn signal_running_game() {
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub(crate) fn signal_running_game() {}
 
+fn update_join_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|path| path.join("discord-join-after-update"))
+        .map_err(|error| format!("cannot resolve pending Discord join path: {error}"))
+}
+
+pub(crate) fn save_update_join(app: &AppHandle, version: &str) -> Result<PathBuf, String> {
+    let path = update_join_path(app)?;
+    if let Some(directory) = path.parent() {
+        fs::create_dir_all(directory)
+            .map_err(|error| format!("cannot create pending Discord join directory: {error}"))?;
+    }
+    fs::write(&path, version)
+        .map_err(|error| format!("cannot save pending Discord join: {error}"))?;
+    Ok(path)
+}
+
+fn take_update_join(app: &AppHandle) -> Result<bool, String> {
+    let path = update_join_path(app)?;
+    let version = match fs::read_to_string(&path) {
+        Ok(version) => version,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(format!("cannot read pending Discord join: {error}")),
+    };
+    let modified = fs::metadata(&path)
+        .and_then(|metadata| metadata.modified())
+        .map_err(|error| format!("cannot read pending Discord join timestamp: {error}"))?;
+    fs::remove_file(path).map_err(|error| format!("cannot clear pending Discord join: {error}"))?;
+    Ok(version == app.package_info().version.to_string()
+        && modified.elapsed().is_ok_and(|age| age <= UPDATE_JOIN_MAX_AGE))
+}
+
 #[tauri::command]
-pub fn discord_launch_requested() -> bool {
-    launch_requested()
+pub fn discord_launch_requested(app: AppHandle) -> Result<bool, String> {
+    let resumed = take_update_join(&app)?;
+    if resumed {
+        let settings = crate::settings::load_settings(&app)?;
+        if game_running(&settings.executable_name) {
+            signal_running_game();
+            return Ok(false);
+        }
+    }
+    Ok(resumed || launch_requested())
 }
 
 #[cfg(target_os = "windows")]

@@ -238,7 +238,10 @@ pub async fn get_launcher_update_state(app: AppHandle) -> Result<LauncherUpdateS
 }
 
 #[tauri::command]
-pub async fn install_launcher_update(app: AppHandle) -> Result<(), String> {
+pub async fn install_launcher_update(
+    app: AppHandle,
+    resume_discord_join: bool,
+) -> Result<(), String> {
     if launcher_updater_pubkey().is_none() {
         return Err("launcher_updater_not_configured".into());
     }
@@ -252,10 +255,15 @@ pub async fn install_launcher_update(app: AppHandle) -> Result<(), String> {
         .map_err(|e| format!("launcher_update_check_failed: {e}"))?
         .ok_or_else(|| "launcher_update_not_available".to_string())?;
 
+    let pending_join = if resume_discord_join {
+        Some(crate::discord::save_update_join(&app, &update.version)?)
+    } else {
+        None
+    };
     let downloaded = Arc::new(AtomicU64::new(0));
     let on_chunk_downloaded = Arc::clone(&downloaded);
     let on_finish_downloaded = Arc::clone(&downloaded);
-    update
+    let result = update
         .download_and_install(
             |chunk_length, content_length| {
                 let current = on_chunk_downloaded.fetch_add(chunk_length as u64, Ordering::Relaxed)
@@ -279,8 +287,14 @@ pub async fn install_launcher_update(app: AppHandle) -> Result<(), String> {
                 );
             },
         )
-        .await
-        .map_err(|e| format!("launcher_update_install_failed: {e}"))?;
+        .await;
+    if let Err(error) = result {
+        if let Some(path) = pending_join {
+            fs::remove_file(path)
+                .map_err(|cleanup| format!("launcher_update_install_failed: {error}; cannot clear pending Discord join: {cleanup}"))?;
+        }
+        return Err(format!("launcher_update_install_failed: {error}"));
+    }
 
     app.restart();
 }

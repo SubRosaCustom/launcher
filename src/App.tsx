@@ -267,6 +267,7 @@ function App() {
         setClientReleaseHistory(clientHistory);
         setLauncherReleaseHistory(launcherHistory);
         setLauncherUpdate(launcherState);
+        setShowLauncherUpdatePrompt(launcherState.available);
         setReleaseVersion(selectedClientRelease?.value ?? 'Unknown');
         appendLog(
           detectedGame.gameDir
@@ -292,15 +293,6 @@ function App() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!launcherUpdate.available) {
-      setShowLauncherUpdatePrompt(false);
-      return;
-    }
-
-    setShowLauncherUpdatePrompt(true);
-  }, [launcherUpdate.available, launcherUpdate.version, launcherUpdate.notes]);
 
   useEffect(() => {
     if (phase !== 'running') return;
@@ -368,7 +360,7 @@ function App() {
     const unlisten = listen('discord-launch', () => {
       discordLaunchPending.current = true;
       setDiscordLaunchTick((tick) => tick + 1);
-      appendLog('Discord join received; launching the game.');
+      appendLog('Discord join received.');
     });
     return () => {
       void unlisten.then((stop) => stop());
@@ -378,17 +370,20 @@ function App() {
   // a Discord join starts the launcher; launch once settings and detection are loaded
   const discordLaunchPending = useRef<boolean | null>(null);
   const [, setDiscordLaunchTick] = useState(0);
+  const [discordLaunchChecked, setDiscordLaunchChecked] = useState(false);
   useEffect(() => {
     if (discordLaunchPending.current === null) {
       discordLaunchPending.current = false;
       discordLaunchRequested()
         .then((requested) => {
-          discordLaunchPending.current = requested;
-          if (requested) appendLog('Started from Discord; launching the game.');
+          discordLaunchPending.current ||= requested;
+          if (requested) appendLog('Started from Discord; join pending.');
         })
-        .catch((error) => appendLog(`Discord launch check failed: ${String(error)}`));
+        .catch((error) => appendLog(`Discord launch check failed: ${String(error)}`))
+        .finally(() => setDiscordLaunchChecked(true));
     }
-    if (discordLaunchPending.current && detection && phase === 'idle' && hasAcceptedRiskNotice) {
+    if (discordLaunchPending.current && detection && phase === 'idle' && hasAcceptedRiskNotice
+        && !showLauncherUpdatePrompt && !isInstallingLauncherUpdate) {
       discordLaunchPending.current = false;
       void handleLaunch();
     }
@@ -500,13 +495,13 @@ function App() {
     });
 
   const handleInstallLauncherUpdate = async () => {
-    if (!launcherUpdate.available || isInstallingLauncherUpdate) return;
+    if (!launcherUpdate.available || isInstallingLauncherUpdate || phase !== 'idle' || !discordLaunchChecked) return;
 
     setIsInstallingLauncherUpdate(true);
     setShowLauncherUpdatePrompt(false);
     appendLog(`Installing launcher update: ${launcherUpdate.version}`);
     try {
-      await installLauncherUpdate();
+      await installLauncherUpdate(discordLaunchPending.current === true);
     } catch (error) {
       removeLog('launcher-progress');
       appendLog(`Launcher update failed: ${String(error)}`);
@@ -651,7 +646,7 @@ function App() {
               </div>
             </div>
             <div className="update-modal-actions">
-              <button className="action-btn" onClick={handleInstallLauncherUpdate}>
+              <button className="action-btn" onClick={handleInstallLauncherUpdate} disabled={phase !== 'idle' || !discordLaunchChecked}>
                 <span className="btn-label">Install</span>
               </button>
               <button className="action-btn" onClick={handleDismissLauncherUpdate}>
