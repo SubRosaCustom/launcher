@@ -150,7 +150,11 @@ pub(crate) fn register_launch_handler() -> Result<(), String> {
 pub(crate) fn register_launch_handler() -> Result<(), String> {
     use std::process::Command;
 
-    let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+    // an AppImage runs from a temporary mount that disappears when the launcher exits
+    let exe = match std::env::var_os("APPIMAGE") {
+        Some(appimage) => std::path::PathBuf::from(appimage),
+        None => std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?,
+    };
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
     let dir = std::path::Path::new(&home).join(".local/share/applications");
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
